@@ -1,22 +1,27 @@
 import { StatusFooter } from './common/StatusFooter';
-import { LoadingButton } from './common/LoadingButton';
 import { InputToolbar } from './common/InputToolbar';
 import { OutputArea } from './common/OutputArea';
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useMemo } from 'react';
 import { TextInputArea } from './common/TextInputArea';
+import { Button } from './ui/button';
+import { addSpacesAndDashes, removeSpacesAndDashes } from './utils/formatSpacesAndDashes';
 
 interface TextCleanerCardProps {
   showToast: (msg: string) => void;
 }
 
-const REMOVE_SPACES_AND_DASHES = /[\s-]/g;
+const DEFAULT_PATTERN = 'XXXX XXXXXXX-X';
 
 export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) => {
   const [textInput, setTextInput] = useState('');
   const [textOutput, setTextOutput] = useState('');
-  const [isTextLoading, setIsTextLoading] = useState(false);
+  const [mode, setMode] = useState<'remove' | 'add'>('remove');
+  const [pattern, setPattern] = useState(DEFAULT_PATTERN);
+  const [error, setError] = useState('');
   const [isTextDragActive, setIsTextDragActive] = useState(false);
 
+  const isAddMode = mode === 'add';
+  const actionLabel = isAddMode ? 'Add Spaces & Dashes' : 'Remove Spaces & Dashes';
 
   const textProcessedLines = useMemo(() => {
     if (!textOutput) return null;
@@ -26,36 +31,44 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
       .filter(line => line.trim())
       .length;
   }, [textOutput]);
-  
- const handleTextProcess = useCallback(async () => {
+  const handleTextProcess = () => {
     if (!textInput.trim()) return;
 
-    setIsTextLoading(true);
-
-    try {
-      // Simulate processing delay
-      await new Promise(resolve => setTimeout(resolve, 300));
-
-      const processed = textInput
-        .split('\n')
-        .map(line => line.replace(REMOVE_SPACES_AND_DASHES, ''))
-        .join('\n');
-
-      setTextOutput(processed);
-    } finally {
-      setIsTextLoading(false);
+    if (!isAddMode) {
+      setTextOutput(removeSpacesAndDashes(textInput));
+      return;
     }
-  }, [textInput]);
 
-  const handleClear = useCallback(() => {
-    setTextInput('');
+    const result = addSpacesAndDashes(textInput, pattern);
+    if ('error' in result) {
+      setError(result.error);
+      setTextOutput('');
+      return;
+    }
+
+    setError('');
+    setTextOutput(result.output);
+  };
+
+  const clearResult = () => {
     setTextOutput('');
-  }, []);
+    setError('');
+  };
+
+  const handleInputChange = (value: string) => {
+    setTextInput(value);
+    clearResult();
+  };
+
+  const handleClear = () => {
+    setTextInput('');
+    clearResult();
+  };
 
   const handlePaste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      setTextInput(text);
+      handleInputChange(text);
     } catch {
       showToast('Unable to read from clipboard');
     }
@@ -65,23 +78,23 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
     try {
       if (!textOutput) return;
       await navigator.clipboard.writeText(textOutput);
-      showToast('✓ Copied cleaned text to clipboard!');
+      showToast(isAddMode ? '✓ Copied formatted text to clipboard!' : '✓ Copied cleaned text to clipboard!');
     } catch {
       showToast('Unable to write to clipboard');
     }
   };
 
-  
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.activeElement?.id === 'text-input-area') {
-        handleTextProcess();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleTextProcess]);
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
+    const target = event.target;
+    if (
+      (event.ctrlKey || event.metaKey) && event.key === 'Enter' &&
+      target instanceof HTMLElement &&
+      (target.id === 'text-input-area' || target.id === 'spaces-and-dashes-pattern')
+    ) {
+      event.preventDefault();
+      handleTextProcess();
+    }
+  };
 
   const lineCount = useMemo(
     () => textInput.split('\n').filter(line => line.trim()).length,
@@ -103,25 +116,80 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
     e.preventDefault();
     setIsTextDragActive(false);
     const file = e.dataTransfer.files[0];
+    if (!file) return;
+
     const reader = new FileReader();
     reader.onload = () => {
-      setTextInput(reader.result as string);
+      if (typeof reader.result === 'string') handleInputChange(reader.result);
     };
     reader.readAsText(file);
   };
   
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between transition-all hover:shadow-md">
+    <section
+      className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm flex flex-col justify-between transition-all hover:shadow-md"
+      onKeyDown={handleKeyDown}
+    >
       <div>
         <div className="flex flex-col gap-1 mb-6">
           <h2 className="text-xl font-semibold text-slate-900">
-            Remove Spaces & Dashes
+            Spaces & Dashes
           </h2>
 
           <p className="text-xs text-slate-500 leading-relaxed">
-            Remove spaces and hyphens from IDs, document numbers, product codes, and similar raw tracking strings.
+            Add or remove spaces and dashes in IDs, document numbers, and product codes.
           </p>
         </div>
+
+        <fieldset className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-700">
+          <legend className="sr-only">Formatting mode</legend>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="spaces-and-dashes-mode"
+              checked={!isAddMode}
+              onChange={() => {
+                setMode('remove');
+                clearResult();
+              }}
+            />
+            Remove
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="radio"
+              name="spaces-and-dashes-mode"
+              checked={isAddMode}
+              onChange={() => {
+                setMode('add');
+                clearResult();
+              }}
+            />
+            Add
+          </label>
+        </fieldset>
+
+        {isAddMode && (
+          <div className="mb-4 flex flex-col gap-1.5">
+            <label htmlFor="spaces-and-dashes-pattern" className="text-sm font-medium text-slate-700">
+              Pattern
+            </label>
+            <input
+              id="spaces-and-dashes-pattern"
+              aria-describedby="spaces-and-dashes-pattern-help"
+              className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm text-slate-800"
+              value={pattern}
+              spellCheck={false}
+              onChange={(event) => {
+                setPattern(event.target.value);
+                clearResult();
+              }}
+            />
+            <p id="spaces-and-dashes-pattern-help" className="text-xs text-slate-600">
+              Use one <code>X</code> per character. Put spaces and dashes where you want them.
+            </p>
+          </div>
+        )}
 
         <InputToolbar
           lineCount={lineCount}
@@ -133,8 +201,8 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
         <TextInputArea
           id="text-input-area"
           value={textInput}
-          placeholder="Example: PASU 9099-2012-21"
-          onChange={setTextInput}
+          placeholder={isAddMode ? 'Example: PASU9099201221' : 'Example: PASU 9099-2012-21'}
+          onChange={handleInputChange}
           enableDragDrop
           isDragActive={isTextDragActive}
           onDragOver={handleDragOver}
@@ -142,15 +210,19 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
           onDrop={handleDrop}
         />
 
-        <LoadingButton
-          label="Remove Spaces & Dashes"
-          loading={isTextLoading}
+        <Button
+          type="button"
+          className="mt-4 h-auto w-full rounded-xl bg-blue-600 py-2.5 text-white hover:bg-blue-700 disabled:bg-slate-100 disabled:text-slate-500"
           disabled={!textInput}
           onClick={handleTextProcess}
-        />
+        >
+          {actionLabel}
+        </Button>
+
+        {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
 
         <OutputArea
-          title="Cleaned Output"
+          title={isAddMode ? 'Formatted Output' : 'Cleaned Output'}
           value={textOutput}
           onCopy={handleCopy}
         />
