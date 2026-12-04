@@ -1,3 +1,5 @@
+import { MAX_FORMATTED_LENGTH, MAX_PATTERN_LENGTH } from './inputLimits.ts';
+
 const SEPARATORS = /[\s-]/g;
 
 export function removeSpacesAndDashes(input: string): string {
@@ -5,13 +7,19 @@ export function removeSpacesAndDashes(input: string): string {
 }
 
 export function addSpacesAndDashes(input: string, pattern: string): { output: string } | { error: string } {
+  if (pattern.length > MAX_PATTERN_LENGTH) {
+    return { error: `Use a pattern of ${MAX_PATTERN_LENGTH} characters or fewer.` };
+  }
+
   const slots = pattern.replace(/[ -]/g, '').length;
   if (!slots || /[^X -]/.test(pattern)) {
     return { error: 'Enter a pattern using X for each character, with spaces and dashes as separators.' };
   }
 
+  const lines = input.split('\n');
   const formattedLines: string[] = [];
-  for (const [index, line] of input.split('\n').entries()) {
+  let outputLength = lines.length - 1;
+  for (const [index, line] of lines.entries()) {
     if (!line.trim()) {
       formattedLines.push('');
       continue;
@@ -23,7 +31,12 @@ export function addSpacesAndDashes(input: string, pattern: string): { output: st
     }
 
     let position = 0;
-    formattedLines.push(pattern.replace(/X/g, () => characters[position++]));
+    const formattedLine = pattern.replace(/X/g, () => characters[position++]);
+    outputLength += formattedLine.length;
+    if (outputLength > MAX_FORMATTED_LENGTH) {
+      return { error: `Formatted output exceeds ${MAX_FORMATTED_LENGTH.toLocaleString()} characters. Use a smaller batch or a shorter pattern.` };
+    }
+    formattedLines.push(formattedLine);
   }
 
   return { output: formattedLines.join('\n') };

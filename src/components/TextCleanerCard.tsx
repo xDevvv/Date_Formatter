@@ -5,6 +5,15 @@ import React, { useState, useMemo } from 'react';
 import { TextInputArea } from './common/TextInputArea';
 import { Button } from './ui/button';
 import { addSpacesAndDashes, removeSpacesAndDashes } from './utils/formatSpacesAndDashes';
+import {
+  MAX_DROPPED_FILE_BYTES,
+  MAX_DROPPED_FILE_MIB,
+  MAX_FORMATTED_LENGTH,
+  MAX_PATTERN_LENGTH,
+  MAX_TEXT_LENGTH,
+  preventOversizedPaste,
+  textLimitMessage,
+} from './utils/inputLimits';
 
 interface TextCleanerCardProps {
   showToast: (msg: string) => void;
@@ -65,15 +74,6 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
     clearResult();
   };
 
-  const handlePaste = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      handleInputChange(text);
-    } catch {
-      showToast('Unable to read from clipboard');
-    }
-  };
-
   const handleCopy = async () => {
     try {
       if (!textOutput) return;
@@ -117,11 +117,21 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
     setIsTextDragActive(false);
     const file = e.dataTransfer.files[0];
     if (!file) return;
+    if (file.size > MAX_DROPPED_FILE_BYTES) {
+      showToast(`Choose a file that is ${MAX_DROPPED_FILE_MIB} MiB or smaller.`);
+      return;
+    }
 
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') handleInputChange(reader.result);
+      if (typeof reader.result !== 'string') return;
+      if (reader.result.length > MAX_TEXT_LENGTH) {
+        showToast(textLimitMessage());
+        return;
+      }
+      handleInputChange(reader.result);
     };
+    reader.onerror = () => showToast('Unable to read the dropped file.');
     reader.readAsText(file);
   };
   
@@ -179,7 +189,11 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
               aria-describedby="spaces-and-dashes-pattern-help"
               className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm text-slate-800"
               value={pattern}
+              maxLength={MAX_PATTERN_LENGTH}
               spellCheck={false}
+              onPaste={(event) => preventOversizedPaste(event, () => {
+                showToast(`Use a pattern of ${MAX_PATTERN_LENGTH} characters or fewer.`);
+              })}
               onChange={(event) => {
                 setPattern(event.target.value);
                 clearResult();
@@ -187,13 +201,15 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
             />
             <p id="spaces-and-dashes-pattern-help" className="text-xs text-slate-600">
               Use one <code>X</code> per character. Put spaces and dashes where you want them.
+              {' '}Pattern limit {MAX_PATTERN_LENGTH} characters. Output limit {MAX_FORMATTED_LENGTH.toLocaleString()} characters.
             </p>
           </div>
         )}
 
         <InputToolbar
           lineCount={lineCount}
-          onPaste={handlePaste}
+          onPaste={handleInputChange}
+          showToast={showToast}
           onClear={handleClear}
           disableClear={!textInput}
         />
@@ -203,6 +219,7 @@ export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) =
           value={textInput}
           placeholder={isAddMode ? 'Example: PASU9099201221' : 'Example: PASU 9099-2012-21'}
           onChange={handleInputChange}
+          showToast={showToast}
           enableDragDrop
           isDragActive={isTextDragActive}
           onDragOver={handleDragOver}
