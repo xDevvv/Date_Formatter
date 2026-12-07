@@ -65,11 +65,6 @@ export const JoinLinesCard: React.FC<JoinLinesCardProps> = ({
     [joinInput]
   );
 
-  const handlePaste = async () => {
-    const text = await navigator.clipboard.readText();
-    setJoinInput(text);
-  };
-
   const handleCopy = async () => {
     await navigator.clipboard.writeText(joinOutput);
     showToast("✓ Copied joined output!");
@@ -97,7 +92,8 @@ export const JoinLinesCard: React.FC<JoinLinesCardProps> = ({
 
         <InputToolbar
           lineCount={lineCount}
-          onPaste={handlePaste}
+          onPaste={setJoinInput}
+          showToast={showToast}
           onClear={handleClear}
           disableClear={!joinInput}
         />
@@ -106,6 +102,7 @@ export const JoinLinesCard: React.FC<JoinLinesCardProps> = ({
           id="join-lines-input"
           value={joinInput}
           onChange={setJoinInput}
+          showToast={showToast}
           rows={6}
           placeholder={`Example:
             

@@ -1,9 +1,11 @@
 import React from 'react';
 import { Clipboard, Trash2 } from 'lucide-react';
+import { MAX_TEXT_LENGTH, normalizeTextareaNewlines, textLimitMessage } from '../utils/inputLimits';
 
 interface InputToolbarProps {
   lineCount: number;
-  onPaste: () => void | Promise<void>;
+  onPaste: (text: string) => void;
+  showToast: (message: string) => void;
   onClear: () => void;
   disableClear: boolean;
 }
@@ -11,9 +13,23 @@ interface InputToolbarProps {
 export const InputToolbar: React.FC<InputToolbarProps> = ({
   lineCount,
   onPaste,
+  showToast,
   onClear,
   disableClear,
 }) => {
+  const handlePaste = async () => {
+    try {
+      const text = normalizeTextareaNewlines(await navigator.clipboard.readText());
+      if (text.length > MAX_TEXT_LENGTH) {
+        showToast(textLimitMessage());
+        return;
+      }
+      onPaste(text);
+    } catch {
+      showToast('Unable to read from clipboard.');
+    }
+  };
+
   return (
     <div className="flex items-center justify-between mb-2 text-xs">
       <div className="flex items-center gap-2">
@@ -28,7 +44,7 @@ export const InputToolbar: React.FC<InputToolbarProps> = ({
 
       <div className="flex items-center gap-1.5">
         <button
-          onClick={onPaste}
+          onClick={handlePaste}
           className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 hover:bg-slate-50 font-medium text-slate-600 transition-all"
         >
           <Clipboard size={12} />

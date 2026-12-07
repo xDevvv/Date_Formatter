@@ -111,11 +111,6 @@ export const DateFormatterCard: React.FC<DateTimeFormatterCardProps> = ({
     [dateInput]
   );
 
-  const handlePaste = async () => {
-    const text = await navigator.clipboard.readText();
-    setDateInput(text);
-  };
-
   const handleClear = () => {
     setDateInput('');
     setDateOutput('');
@@ -143,7 +138,8 @@ export const DateFormatterCard: React.FC<DateTimeFormatterCardProps> = ({
 
         <InputToolbar
           lineCount={lineCount}
-          onPaste={handlePaste}
+          onPaste={setDateInput}
+          showToast={showToast}
           onClear={handleClear}
           disableClear={!dateInput}
         />
@@ -153,6 +149,7 @@ export const DateFormatterCard: React.FC<DateTimeFormatterCardProps> = ({
           value={dateInput}
           placeholder="Example: Jan-21-2026 830 PM"
           onChange={setDateInput}
+          showToast={showToast}
           rows={6}
         />
 
