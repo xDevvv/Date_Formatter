@@ -10,7 +10,7 @@ interface TextCleanerCardProps {
   showToast: (msg: string) => void;
 }
 
-const DEFAULT_PATTERN = 'XXXX XXXXXXX-X';
+const DEFAULT_PATTERN = 'XXXX XXXXXX-X';
 
 export const TextCleanerCard: React.FC<TextCleanerCardProps> = ({ showToast }) => {
   const [textInput, setTextInput] = useState('');
